@@ -1,4 +1,5 @@
 """Config flow for LocalTuya integration integration."""
+import asyncio
 import errno
 import logging
 import time
@@ -67,6 +68,9 @@ from .discovery import discover
 _LOGGER = logging.getLogger(__name__)
 
 ENTRIES_VERSION = 2
+
+# Longest the config flow waits for the cloud to name a device's DPs.
+DP_NAMES_TIMEOUT = 20
 
 PLATFORM_TO_ADD = "platform_to_add"
 NO_ADDITIONAL_ENTITIES = "no_additional_entities"
@@ -189,6 +193,21 @@ def schema_defaults(schema, dps_list=None, **defaults):
 def dps_string_list(dps_data):
     """Return list of friendly DPS values."""
     return [f"{id} (value: {value})" for id, value in dps_data.items()]
+
+
+def label_dps_strings(dps_strings, dp_codes):
+    """Append the Tuya code of each DP to its string: "4 (value: 90) temp_set".
+
+    The DP number stays the first word, which is all the rest of the flow reads.
+    Strings that already carry their code, and DPs without one, are left alone.
+    """
+    labelled = []
+    for dps_string in dps_strings:
+        code = dp_codes.get(str(dps_string).split(" ")[0])
+        if code and not str(dps_string).endswith(f" {code}"):
+            dps_string = f"{dps_string} {code}"
+        labelled.append(dps_string)
+    return labelled
 
 
 def gen_dps_strings():
@@ -558,7 +577,10 @@ class LocalTuyaOptionsFlowHandler(config_entries.OptionsFlow):
         if user_input is not None:
             self.selected_device = user_input[SELECTED_DEVICE]
             dev_conf = self.config_entry.data[CONF_DEVICES][self.selected_device]
-            self.dps_strings = dev_conf.get(CONF_DPS_STRINGS, gen_dps_strings())
+            self.dps_strings = await self._async_label_dps(
+                self.selected_device,
+                dev_conf.get(CONF_DPS_STRINGS, gen_dps_strings()),
+            )
             self.entities = dev_conf[CONF_ENTITIES]
 
             return await self.async_step_configure_device()
@@ -574,6 +596,24 @@ class LocalTuyaOptionsFlowHandler(config_entries.OptionsFlow):
             ),
             errors=errors,
         )
+
+    async def _async_label_dps(self, dev_id, dps_strings):
+        """Name the DPs from the Tuya cloud where it is set up and answers.
+
+        Only a help for picking the right DP. Without credentials, on an error
+        or when the cloud is slow the strings come back as they were.
+        """
+        try:
+            cloud = self.hass.data[DOMAIN][DATA_CLOUD]
+            if not dev_id or not cloud.configured:
+                return dps_strings
+            codes = await asyncio.wait_for(
+                cloud.async_get_dp_codes(dev_id), timeout=DP_NAMES_TIMEOUT
+            )
+            return label_dps_strings(dps_strings, codes)
+        except Exception as ex:  # pylint: disable=broad-except
+            _LOGGER.debug("No DP names from the cloud for %s: %r", dev_id, ex)
+            return dps_strings
 
     async def async_step_configure_device(self, user_input=None):
         """Handle input of basic info."""
@@ -628,7 +668,10 @@ class LocalTuyaOptionsFlowHandler(config_entries.OptionsFlow):
                         ]
                         return await self.async_step_configure_entity()
 
-                self.dps_strings = await validate_input(self.hass, user_input)
+                self.dps_strings = await self._async_label_dps(
+                    user_input.get(CONF_DEVICE_ID),
+                    await validate_input(self.hass, user_input),
+                )
                 # Check for matching device profiles
                 detected_ids = set()
                 for dps_str in self.dps_strings:

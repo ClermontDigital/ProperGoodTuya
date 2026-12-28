@@ -14,6 +14,9 @@ _LOGGER = logging.getLogger(__name__)
 # stalls async_setup_entry or permanently wedges a device's connect task.
 CLOUD_TIMEOUT = 15
 
+# "token invalid" / "token expired" answers: get a new token and ask again.
+TOKEN_ERROR_CODES = (1010, 1011)
+
 
 # Signature algorithm.
 def calc_sign(msg, key):
@@ -42,6 +45,13 @@ class TuyaCloudApi:
         self._user_id = user_id
         self._access_token = ""
         self.device_list = {}
+        # device id -> {dp id (str) -> what the cloud knows about that DP}
+        self.dps_data = {}
+
+    @property
+    def configured(self):
+        """Return whether cloud credentials were given."""
+        return bool(self._client_id and self._secret)
 
     def generate_payload(self, method, timestamp, url, headers, body=None):
         """Generate signed payload for requests."""
@@ -149,3 +159,103 @@ class TuyaCloudApi:
         # _LOGGER.debug("DEV_LIST: %s", self.device_list)
 
         return "ok"
+
+    async def _async_get_result(self, url):
+        """GET a cloud API url and return its result, or None if that failed.
+
+        Never raises. The access token lasts about two hours, so a rejected
+        token is renewed once and the request repeated.
+        """
+        for attempt in (1, 2):
+            try:
+                resp = await self.async_make_request("GET", url=url)
+                if not resp.ok:
+                    _LOGGER.debug("Cloud request %s failed: %s", url, resp.status_code)
+                    return None
+                r_json = resp.json()
+            except (requests.exceptions.RequestException, ValueError) as ex:
+                _LOGGER.debug("Cloud request %s failed: %s", url, type(ex).__name__)
+                return None
+
+            if r_json.get("success"):
+                return r_json.get("result")
+
+            _LOGGER.debug(
+                "Cloud request %s refused: %s %s",
+                url,
+                r_json.get("code"),
+                r_json.get("msg"),
+            )
+            if attempt == 1 and r_json.get("code") in TOKEN_ERROR_CODES:
+                if await self.async_get_access_token() == "ok":
+                    continue
+            return None
+        return None
+
+    async def async_get_device_dps_data(self, device_id):
+        """Return what the cloud knows about a device's DPs, keyed by DP id.
+
+        Each value has at least "code" (the Tuya name of the DP, such as
+        temp_set) and, where the cloud gave them, "value", "type", "accessMode"
+        and "values" (the range or options, as JSON text). Returns {} without
+        credentials or on any error, and never raises.
+
+        The three endpoints and the way they are merged follow
+        xZetsubou/hass-localtuya (core/cloud_api.py, GPL-3.0): the shadow
+        properties and the thing model both carry the DP id; the older
+        specifications endpoint only adds details where it has one.
+        """
+        if not self.configured:
+            return {}
+        if device_id in self.dps_data:
+            return self.dps_data[device_id]
+
+        if not self._access_token and await self.async_get_access_token() != "ok":
+            return {}
+
+        data = {}
+
+        properties = await self._async_get_result(
+            f"/v2.0/cloud/thing/{device_id}/shadow/properties"
+        )
+        try:
+            for prop in (properties or {}).get("properties") or []:
+                if prop.get("dp_id") is not None and prop.get("code"):
+                    data[str(prop["dp_id"])] = dict(prop)
+        except (AttributeError, TypeError, KeyError):
+            _LOGGER.debug("Unexpected shadow properties for %s", device_id)
+
+        specs = await self._async_get_result(f"/v1.1/devices/{device_id}/specifications")
+        try:
+            for group in ("functions", "status"):
+                for func in (specs or {}).get(group) or []:
+                    if func.get("dp_id") is None or not func.get("code"):
+                        continue
+                    data.setdefault(str(func["dp_id"]), {}).update(func)
+        except (AttributeError, TypeError, KeyError):
+            _LOGGER.debug("Unexpected specifications for %s", device_id)
+
+        model = await self._async_get_result(f"/v2.0/cloud/thing/{device_id}/model")
+        try:
+            services = json.loads((model or {}).get("model") or "{}").get("services")
+            for service in services or []:
+                for prop in service.get("properties") or []:
+                    if prop.get("abilityId") is None or not prop.get("code"):
+                        continue
+                    entry = data.setdefault(str(prop["abilityId"]), {})
+                    entry.setdefault("code", prop["code"])
+                    entry["accessMode"] = prop.get("accessMode")
+                    entry["values"] = json.dumps(prop.get("typeSpec") or {})
+                    if prop.get("name"):
+                        entry.setdefault("name", prop["name"])
+        except (AttributeError, TypeError, KeyError, ValueError):
+            _LOGGER.debug("Unexpected thing model for %s", device_id)
+
+        if data:
+            self.dps_data[device_id] = data
+        return data
+
+    async def async_get_dp_codes(self, device_id):
+        """Return {dp id (str): Tuya code} for a device, {} if unknown."""
+        data = await self.async_get_device_dps_data(device_id)
+        return {dp: info["code"] for dp, info in data.items() if info.get("code")}

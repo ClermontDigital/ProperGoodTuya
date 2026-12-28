@@ -122,7 +122,7 @@ If no profile matches, or you chose manual configuration, add entities one at a 
 
 ![entity_type](img/3-entity_type.png)
 
-2. Select the DP (datapoint) for this entity -- the dropdown shows all available DPs with their current values
+2. Select the DP (datapoint) for this entity -- the dropdown shows all available DPs with their current values. With the Cloud API configured each DP also shows its Tuya name, for example `4 (value: 90) temp_set`, which tells a target temperature from a current one. Without it, or if the cloud does not answer, you see the numbers and values only.
 
 ![entity](img/4-entity.png)
 

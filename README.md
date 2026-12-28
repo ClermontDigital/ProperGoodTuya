@@ -39,7 +39,8 @@ See [GETTING_STARTED.md](GETTING_STARTED.md) for detailed installation, Cloud AP
 
 ## Key Notes
 
-- The Cloud API account is **not mandatory** but is strongly recommended for easy local_key retrieval and auto-update after re-pairing devices. Cloud API calls only happen at startup and when a key update is needed.
+- The Cloud API account is **not mandatory** but is strongly recommended for easy local_key retrieval and auto-update after re-pairing devices. Cloud API calls only happen at startup, when a key update is needed, and while you add or edit a device (to show each DP's Tuya name, such as `temp_set`, beside its number).
+- A device that is switched off or unplugged is reported once in the log, retried in the background with growing gaps (1 minute up to 15), and reported once more when it is back. It reconnects within about a minute of coming back on the network.
 - Do not declare anything as "tuya" (e.g. `switch.tuya`) -- this launches Home Assistant's built-in cloud-based Tuya integration instead of ProperGoodTuya.
 - If blocking device internet access, you must also block DNS requests. See [GETTING_STARTED.md](GETTING_STARTED.md#network-notes) for details.
 
@@ -56,3 +57,7 @@ logger:
 ```
 
 Then edit the device showing problems and check "Enable debugging for this device".
+
+## Credits
+
+Forked from [rospogrigio/localtuya](https://github.com/rospogrigio/localtuya). The protocol 3.5 heartbeat sequence fix and the cloud lookup of DP names are ported from [xZetsubou/hass-localtuya](https://github.com/xZetsubou/hass-localtuya) (GPL-3.0, like this project).
