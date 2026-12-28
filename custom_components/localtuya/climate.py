@@ -274,7 +274,7 @@ class LocaltuyaClimate(LocalTuyaEntity, ClimateEntity):
         return self._target_precision
 
     @property
-    def temperature_unit(self):
+    def native_temperature_unit(self):
         """Return the unit of measurement used by the platform."""
         if (
             self._config.get(CONF_TEMPERATURE_UNIT, DEFAULT_TEMPERATURE_UNIT)
@@ -337,12 +337,12 @@ class LocaltuyaClimate(LocalTuyaEntity, ClimateEntity):
         return presets
 
     @property
-    def current_temperature(self):
+    def native_current_temperature(self):
         """Return the current temperature."""
         return self._current_temperature
 
     @property
-    def target_temperature(self):
+    def native_target_temperature(self):
         """Return the temperature we try to reach."""
         return self._target_temperature
 
@@ -517,6 +517,14 @@ class LocaltuyaClimate(LocalTuyaEntity, ClimateEntity):
         for action, value in self._conf_hvac_action_set.items():
             if self.dps_conf(CONF_HVAC_ACTION_DP) == value:
                 self._hvac_action = action
+
+
+# Home Assistant 2026.11 renamed these three to native_*; the old names stop
+# working in 2027.11. Older versions only read the old names, so alias them there.
+if not hasattr(ClimateEntity, "native_temperature_unit"):
+    LocaltuyaClimate.temperature_unit = LocaltuyaClimate.native_temperature_unit
+    LocaltuyaClimate.current_temperature = LocaltuyaClimate.native_current_temperature
+    LocaltuyaClimate.target_temperature = LocaltuyaClimate.native_target_temperature
 
 
 async_setup_entry = partial(async_setup_entry, DOMAIN, LocaltuyaClimate, flow_schema)

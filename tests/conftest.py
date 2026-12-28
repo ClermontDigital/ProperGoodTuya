@@ -110,3 +110,24 @@ def make_interface(status=None):
     interface.update_dps = AsyncMock()
     interface.reset = AsyncMock()
     return interface
+
+
+async def setup_entry_with(hass, entities, status, dev_id=DEVICE_ID):
+    """Set up an entry whose single device has the given entities and status."""
+    device = device_config(dev_id)
+    device[CONF_ENTITIES] = entities
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=2,
+        title=DOMAIN,
+        data=entry_data({dev_id: device}),
+        unique_id="user",
+    )
+    entry.add_to_hass(hass)
+    interface = make_interface(status)
+    with patch(
+        "custom_components.localtuya.common.pytuya.connect", return_value=interface
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    return entry, interface

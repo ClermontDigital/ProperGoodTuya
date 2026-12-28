@@ -37,6 +37,7 @@ CLEAN_RECORD = "clean_record"
 MODES_LIST = "cleaning_mode_list"
 MODE = "cleaning_mode"
 FAULT = "fault"
+BATTERY_LEVEL = "battery_level"
 
 DEFAULT_IDLE_STATUS = "standby,sleep"
 DEFAULT_RETURNING_STATUS = "docking"
@@ -80,7 +81,6 @@ class LocaltuyaVacuum(LocalTuyaEntity, StateVacuumEntity):
         """Initialize a new LocaltuyaVacuum."""
         super().__init__(device, config_entry, switchid, _LOGGER, **kwargs)
         self._state = None
-        self._battery_level = None
         self._attrs = {}
 
         self._idle_status_list = []
@@ -111,7 +111,6 @@ class LocaltuyaVacuum(LocalTuyaEntity, StateVacuumEntity):
             VacuumEntityFeature.START
             | VacuumEntityFeature.PAUSE
             | VacuumEntityFeature.STOP
-            | VacuumEntityFeature.STATUS
             | VacuumEntityFeature.STATE
         )
 
@@ -119,22 +118,15 @@ class LocaltuyaVacuum(LocalTuyaEntity, StateVacuumEntity):
             supported_features = supported_features | VacuumEntityFeature.RETURN_HOME
         if self.has_config(CONF_FAN_SPEED_DP):
             supported_features = supported_features | VacuumEntityFeature.FAN_SPEED
-        if self.has_config(CONF_BATTERY_DP):
-            supported_features = supported_features
         if self.has_config(CONF_LOCATE_DP):
             supported_features = supported_features | VacuumEntityFeature.LOCATE
 
         return supported_features
 
     @property
-    def state(self):
-        """Return the vacuum state."""
+    def activity(self):
+        """Return what the vacuum is doing."""
         return self._state
-
-    @property
-    def battery_level(self):
-        """Return the current battery level."""
-        return self._battery_level
 
     @property
     def extra_state_attributes(self):
@@ -211,8 +203,10 @@ class LocaltuyaVacuum(LocalTuyaEntity, StateVacuumEntity):
         else:
             self._state = VacuumActivity.CLEANING
 
+        # Home Assistant no longer reads a battery level from the vacuum entity
+        # itself, so the configured battery DP is kept as an attribute.
         if self.has_config(CONF_BATTERY_DP):
-            self._battery_level = self.dps_conf(CONF_BATTERY_DP)
+            self._attrs[BATTERY_LEVEL] = self.dps_conf(CONF_BATTERY_DP)
 
         self._cleaning_mode = ""
         if self.has_config(CONF_MODES):
