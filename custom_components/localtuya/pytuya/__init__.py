@@ -645,12 +645,25 @@ class MessageDispatcher(ContextualLogger):
     def _dispatch(self, msg):
         """Dispatch a message to someone that is listening."""
         self.debug("Dispatching message CMD %r %s", msg.cmd, msg)
-        if msg.seqno in self.listeners:
+        # Protocol 3.4 / 3.5 devices number what they send with their own counter,
+        # so a heartbeat reply can carry the number a pending command is waiting
+        # on. Give it to the heartbeat that asked for it, not to that command.
+        heartbeat_reply = msg.cmd == HEART_BEAT and isinstance(
+            self.listeners.get(self.HEARTBEAT_SEQNO), asyncio.Semaphore
+        )
+        if msg.seqno in self.listeners and not heartbeat_reply:
             # self.debug("Dispatching sequence number %d", msg.seqno)
             sem = self.listeners[msg.seqno]
             if isinstance(sem, asyncio.Semaphore):
                 self.listeners[msg.seqno] = msg
                 sem.release()
+                if msg.cmd == STATUS:
+                    # For the same reason a status report can land on a pending
+                    # command's number. It released that command, but it also
+                    # carries DP values nobody else will deliver: without this
+                    # the device changed and Home Assistant kept the old state.
+                    self.debug("Status report matched a pending command")
+                    self.listener(msg, False, True)
             else:
                 self.debug("Got additional message without request - skipping: %s", sem)
         elif msg.cmd == HEART_BEAT:
@@ -659,6 +672,8 @@ class MessageDispatcher(ContextualLogger):
                 sem = self.listeners[self.HEARTBEAT_SEQNO]
                 self.listeners[self.HEARTBEAT_SEQNO] = msg
                 sem.release()
+            # Keep our sequence number ahead of the device's (see _status_update).
+            self.listener(msg, True)
         elif msg.cmd == UPDATEDPS:
             self.debug("Got normal updatedps response")
             if self.RESET_SEQNO in self.listeners:
@@ -683,6 +698,7 @@ class MessageDispatcher(ContextualLogger):
         else:
             if msg.cmd == CONTROL_NEW:
                 self.debug("Got ACK message for command %d: will ignore it", msg.cmd)
+                self.listener(msg, True)
             else:
                 self.debug(
                     "Got message type %d for unknown listener %d: %s",
@@ -785,8 +801,20 @@ class TuyaProtocol(asyncio.Protocol, ContextualLogger):
         return json.loads('{ "Error":"%s", "Err":"%s", "Payload":%s }' % vals)
 
     def _setup_dispatcher(self, enable_debug):
-        def _status_update(msg):
-            if msg.seqno > 0:
+        def _status_update(msg, ack=False, matched=False):
+            if ack:
+                # A heartbeat reply, or an ACK nobody was waiting for. It has no
+                # DP values, but on protocol 3.4 / 3.5 it used up one of the
+                # device's sequence numbers. Left behind, the next command waits
+                # on a number the device has already passed and times out after
+                # 5 s. Only ever move forward: a device that echoes our own
+                # numbers (3.3 and older) is never ahead, so nothing changes there.
+                if msg.seqno >= self.seqno:
+                    self.seqno = msg.seqno + 1
+                return
+            # A report that answered a pending command carries that command's
+            # number, which is already behind us: do not step back onto it.
+            if msg.seqno > 0 and not matched:
                 self.seqno = msg.seqno + 1
             try:
                 decoded_message = self._decode_payload(msg.payload)
