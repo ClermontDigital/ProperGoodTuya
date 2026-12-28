@@ -1,5 +1,9 @@
 *~
 __pycache__
+*.pyc
 .tox
+.venv/
+.pytest_cache/
+.DS_Store
 tuyadebug/
 .pre-commit-config.yaml

@@ -153,6 +153,7 @@ async def async_setup(hass: HomeAssistant, config: dict):
 
     def _shutdown(event):
         """Clean up resources when shutting down."""
+        unsub_reconnect()
         discovery.close()
 
     async def _async_reconnect(now):
@@ -161,7 +162,9 @@ async def async_setup(hass: HomeAssistant, config: dict):
             if not device.connected:
                 device.async_connect()
 
-    async_track_time_interval(hass, _async_reconnect, RECONNECT_INTERVAL)
+    unsub_reconnect = async_track_time_interval(
+        hass, _async_reconnect, RECONNECT_INTERVAL
+    )
 
     async_register_admin_service(
         hass,
@@ -175,10 +178,10 @@ async def async_setup(hass: HomeAssistant, config: dict):
     )
 
     discovery = TuyaDiscovery(_device_discovered)
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _shutdown)
     try:
         await discovery.start()
         hass.data[DOMAIN][DATA_DISCOVERY] = discovery
-        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _shutdown)
     except Exception:  # pylint: disable=broad-except
         _LOGGER.exception("failed to set up discovery")
 
