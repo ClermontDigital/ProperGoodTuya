@@ -26,16 +26,21 @@ from homeassistant.const import (
 from homeassistant.core import callback
 
 from . import (
+    alarm_control_panel,
     binary_sensor,
+    button,
     climate,
     cover,
     fan,
+    humidifier,
     light,
     number,
     select,
     sensor,
+    siren,
     switch,
     vacuum,
+    water_heater,
 )
 
 from .auto_configure import COMMON_KEYS, PROFILE_AUTO, generate_entities
@@ -232,16 +237,21 @@ def platform_schema(platform, dps_strings, allow_id=True, yaml=False):
 # loop during a config flow. HA's blocking-call detector flags import_module() here
 # because it checks the relative name ".switch", which is never a sys.modules key.
 _PLATFORM_MODULES = {
+    "alarm_control_panel": alarm_control_panel,
     "binary_sensor": binary_sensor,
+    "button": button,
     "climate": climate,
     "cover": cover,
     "fan": fan,
+    "humidifier": humidifier,
     "light": light,
     "number": number,
     "select": select,
     "sensor": sensor,
+    "siren": siren,
     "switch": switch,
     "vacuum": vacuum,
+    "water_heater": water_heater,
 }
 
 

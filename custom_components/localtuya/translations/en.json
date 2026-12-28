@@ -145,7 +145,7 @@
                     "fault_dp": "Fault DP (Usually 11)",
                     "battery_dp": "Battery status DP (Usually 14)",
                     "mode_dp": "Mode DP (Usually 27)",
-                    "modes": "Modes list",
+                    "modes": "Modes list (vacuum: separated by commas; water heater: device value=shown name separated by ;)",
                     "return_mode": "Return home mode",
                     "fan_speed_dp": "Fan speeds DP (Usually 30)",
                     "fan_speeds": "Fan speeds list (comma-separated)",
@@ -205,7 +205,19 @@
                     "min_value": "Minimum Value",
                     "max_value": "Maximum Value",
                     "step_size": "Minimum increment between numbers",
-                    "is_passive_entity": "Passive entity - requires integration to send initialisation value"
+                    "is_passive_entity": "Passive entity - requires integration to send initialisation value",
+                    "state_class": "State class (optional; measurement, total or total_increasing, for long-term statistics)",
+                    "alarm_supported_states": "Alarm states, as Home Assistant state=device value separated by ;",
+                    "humidifier_set_humidity_dp": "Target humidity DP (optional)",
+                    "humidifier_current_humidity_dp": "Current humidity DP (optional)",
+                    "humidifier_mode_dp": "Mode DP (optional)",
+                    "min_humidity": "Minimum humidity",
+                    "max_humidity": "Maximum humidity",
+                    "humidifier_available_modes": "Modes, as device value=shown name separated by ; (optional)",
+                    "target_temperature_low_dp": "Target temperature lower bound DP (optional)",
+                    "target_temperature_high_dp": "Target temperature upper bound DP (optional)",
+                    "min_temperature": "Minimum temperature",
+                    "max_temperature": "Maximum temperature"
                 }
             },
             "choose_profile": {

@@ -11,7 +11,7 @@ A Home Assistant custom integration for **local** handling of Tuya-based devices
 
 ## Supported Devices
 
-Switches, Lights, Covers, Fans, Climates, Vacuums, Sensors, Binary Sensors, Numbers, Selects -- plus energy monitoring for compatible devices.
+Switches, Lights, Covers, Fans, Climates, Vacuums, Sensors, Binary Sensors, Numbers, Selects, Buttons, Sirens, Alarm Control Panels, Humidifiers, Water Heaters -- plus energy monitoring for compatible devices.
 
 See [SUPPORTED_DEVICES.md](SUPPORTED_DEVICES.md) for the full list including DP mappings and planned device support (water quality monitors, hydroponics controllers, pet feeders, and more).
 
@@ -61,4 +61,4 @@ Then edit the device showing problems and check "Enable debugging for this devic
 
 ## Credits
 
-Forked from [rospogrigio/localtuya](https://github.com/rospogrigio/localtuya). Ported from [xZetsubou/hass-localtuya](https://github.com/xZetsubou/hass-localtuya) (GPL-3.0, like this project): the protocol 3.5 heartbeat sequence fix, the cloud lookup of DP names, and auto-configuration from the Tuya cloud, whose device category tables (`custom_components/localtuya/core/ha_entities`) are that project's files, unchanged.
+Forked from [rospogrigio/localtuya](https://github.com/rospogrigio/localtuya). Ported from [xZetsubou/hass-localtuya](https://github.com/xZetsubou/hass-localtuya) (GPL-3.0, like this project): the protocol 3.5 heartbeat sequence fix, the cloud lookup of DP names, auto-configuration from the Tuya cloud, whose device category tables (`custom_components/localtuya/core/ha_entities`) are that project's files, unchanged, and the button, siren, alarm control panel, humidifier and water heater platforms.

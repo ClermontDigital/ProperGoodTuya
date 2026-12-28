@@ -26,16 +26,22 @@ from homeassistant.const import (
     CONF_UNIT_OF_MEASUREMENT,
 )
 
+from .common import format_value_map
 from .const import (
+    CONF_ALARM_SUPPORTED_STATES,
     CONF_DPS_STRINGS,
+    CONF_HUMIDIFIER_AVAILABLE_MODES,
     CONF_MAX_TEMP,
     CONF_MIN_TEMP,
+    CONF_MODES,
     CONF_OPTIONS,
     CONF_OPTIONS_FRIENDLY,
     CONF_PASSIVE_ENTITY,
+    CONF_PRECISION,
     CONF_RESTORE_ON_RECONNECT,
     CONF_SCALING,
     CONF_STATE_OFF,
+    CONF_TARGET_PRECISION,
     CONF_TEMP_MAX,
     CONF_TEMP_MIN,
     PLATFORMS,
@@ -52,6 +58,13 @@ COMMON_KEYS = (CONF_ICON, CONF_ENTITY_CATEGORY)
 
 # Platforms whose flow schema requires these two switches.
 RESTORE_PLATFORMS = ("switch", "number", "select")
+
+# Keys that hold a value map, by platform.
+VALUE_MAP_KEYS = {
+    "alarm_control_panel": (CONF_ALARM_SUPPORTED_STATES,),
+    "humidifier": (CONF_HUMIDIFIER_AVAILABLE_MODES,),
+    "water_heater": (CONF_MODES,),
+}
 
 # The cloud's own type names, as the tables expect them.
 DP_TYPES = {
@@ -122,6 +135,25 @@ def _adapt(entity):
     if platform == "binary_sensor":
         # the tables give the on values only; a blank off value means "the rest"
         entity.setdefault(CONF_STATE_OFF, "")
+
+    for key in VALUE_MAP_KEYS.get(platform, ()):
+        # the tables give a map; these platforms store it as "value=Name;..."
+        mapping = entity.get(key)
+        if isinstance(mapping, dict) and mapping:
+            entity[key] = format_value_map(mapping)
+            if entity[key] is None:
+                return None
+        elif not isinstance(mapping, str) or not mapping:
+            entity.pop(key, None)
+
+    if platform == "water_heater":
+        for key in (CONF_PRECISION, CONF_TARGET_PRECISION):
+            try:
+                entity[key] = float(entity[key])
+            except (KeyError, TypeError, ValueError):
+                entity.pop(key, None)
+            if entity.get(key) not in (1.0, 0.5, 0.1):
+                entity.pop(key, None)
 
     if platform == "climate":
         if CONF_MIN_TEMP in entity:

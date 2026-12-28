@@ -15,7 +15,7 @@ A Home Assistant custom integration for **local** handling of Tuya-based devices
 
 ## Supported Platforms
 
-Switches, Lights, Covers, Fans, Climates, Vacuums, Sensors, Binary Sensors, Numbers, Selects -- plus energy monitoring for compatible devices.
+Switches, Lights, Covers, Fans, Climates, Vacuums, Sensors, Binary Sensors, Numbers, Selects, Buttons, Sirens, Alarm Control Panels, Humidifiers, Water Heaters -- plus energy monitoring for compatible devices.
 
 ## Device Profiles
 

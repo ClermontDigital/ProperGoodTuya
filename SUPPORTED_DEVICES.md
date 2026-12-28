@@ -14,6 +14,11 @@
 | Binary Sensor | Contact, motion, fault detection |
 | Number | Countdown timers, thresholds, numeric controls |
 | Select | Mode selectors, power-on behaviour |
+| Button | Scene buttons, resets and other one-shot commands (writes `true` to the DP) |
+| Siren | Sirens and alarm sounders, on/off |
+| Alarm Control Panel | Alarm hosts: disarm, arm home, arm away, trigger |
+| Humidifier | Humidifiers and dehumidifiers: on/off, target humidity, modes |
+| Water Heater | Water heaters: on/off, target temperature, modes |
 
 Energy monitoring (voltage, current, watts, kWh) is supported for compatible switch devices.
 

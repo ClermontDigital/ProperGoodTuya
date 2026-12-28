@@ -63,6 +63,36 @@ def backoff_delay(failures):
     return min(RECONNECT_BASE * 2 ** (failures - 1), RECONNECT_MAX)
 
 
+def parse_value_map(configured):
+    """Return a value map from how it is stored: "value=Name;value2=Name 2".
+
+    A part without "=" maps to itself. A map that is already a dict is taken as
+    it is, so both the form's text and a hand-edited entry work.
+    """
+    if isinstance(configured, dict):
+        return {str(key): str(value) for key, value in configured.items()}
+    result = {}
+    for part in str(configured or "").split(";"):
+        part = part.strip()
+        if not part:
+            continue
+        key, _, value = part.partition("=")
+        key = key.strip()
+        result[key] = value.strip() or key
+    return result
+
+
+def format_value_map(mapping):
+    """Return a value map as the text parse_value_map reads, None if it cannot."""
+    parts = []
+    for key, value in mapping.items():
+        key, value = str(key), str(value)
+        if any(mark in text for text in (key, value) for mark in ";="):
+            return None
+        parts.append(f"{key}={value}")
+    return ";".join(parts)
+
+
 def prepare_setup_entities(hass, config_entry, platform):
     """Prepare ro setup entities for a platform."""
     entities_to_setup = [
@@ -643,6 +673,13 @@ class LocalTuyaEntity(RestoreEntity, pytuya.ContextualLogger):
             )
 
         return value
+
+    def dps_or_none(self, conf_item):
+        """Return the value of the DP an optional config item names, if any."""
+        dp_index = self._config.get(conf_item)
+        if dp_index is None:
+            return None
+        return self._status.get(str(dp_index))
 
     def dps_conf(self, conf_item):
         """Return value of datapoint for user specified config item.

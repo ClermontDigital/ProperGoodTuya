@@ -7,16 +7,21 @@ DATA_CLOUD = "cloud_data"
 
 # Platforms in this list must support config flows
 PLATFORMS = [
+    "alarm_control_panel",
     "binary_sensor",
+    "button",
     "climate",
     "cover",
     "fan",
+    "humidifier",
     "light",
     "number",
     "select",
     "sensor",
+    "siren",
     "switch",
     "vacuum",
+    "water_heater",
 ]
 
 TUYA_DEVICES = "tuya_devices"
