@@ -6,6 +6,7 @@ A Home Assistant custom integration for **local** handling of Tuya-based devices
 
 - Status updates via push (not polling) -- fast, even when manually operated
 - Tuya IoT Cloud API support for automatic local_key retrieval
+- Entities set up for you: from the Tuya cloud's description of the device (about 90 device categories) or from a built-in device profile
 - Tuya protocols 3.1 through 3.5 (including AES-GCM encryption for 3.5), with auto-discovery on all of them
 
 ## Supported Devices
@@ -39,7 +40,7 @@ See [GETTING_STARTED.md](GETTING_STARTED.md) for detailed installation, Cloud AP
 
 ## Key Notes
 
-- The Cloud API account is **not mandatory** but is strongly recommended for easy local_key retrieval and auto-update after re-pairing devices. Cloud API calls only happen at startup, when a key update is needed, and while you add or edit a device (to show each DP's Tuya name, such as `temp_set`, beside its number).
+- The Cloud API account is **not mandatory** but is strongly recommended for easy local_key retrieval and auto-update after re-pairing devices. Cloud API calls only happen at startup, when a key update is needed, and while you add or edit a device (to show each DP's Tuya name, such as `temp_set`, beside its number, and to offer the entities for the device ready-made). Devices are always controlled locally.
 - A device that is switched off or unplugged is reported once in the log, retried in the background with growing gaps (1 minute up to 15), and reported once more when it is back. It reconnects within about a minute of coming back on the network.
 - Do not declare anything as "tuya" (e.g. `switch.tuya`) -- this launches Home Assistant's built-in cloud-based Tuya integration instead of ProperGoodTuya.
 - If blocking device internet access, you must also block DNS requests. See [GETTING_STARTED.md](GETTING_STARTED.md#network-notes) for details.
@@ -60,4 +61,4 @@ Then edit the device showing problems and check "Enable debugging for this devic
 
 ## Credits
 
-Forked from [rospogrigio/localtuya](https://github.com/rospogrigio/localtuya). The protocol 3.5 heartbeat sequence fix and the cloud lookup of DP names are ported from [xZetsubou/hass-localtuya](https://github.com/xZetsubou/hass-localtuya) (GPL-3.0, like this project).
+Forked from [rospogrigio/localtuya](https://github.com/rospogrigio/localtuya). Ported from [xZetsubou/hass-localtuya](https://github.com/xZetsubou/hass-localtuya) (GPL-3.0, like this project): the protocol 3.5 heartbeat sequence fix, the cloud lookup of DP names, and auto-configuration from the Tuya cloud, whose device category tables (`custom_components/localtuya/core/ha_entities`) are that project's files, unchanged.

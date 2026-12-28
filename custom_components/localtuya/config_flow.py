@@ -38,6 +38,7 @@ from . import (
     vacuum,
 )
 
+from .auto_configure import COMMON_KEYS, PROFILE_AUTO, generate_entities
 from .cloud_api import TuyaCloudApi
 from .common import pytuya
 from .device_profiles import DEVICE_PROFILES, PROFILE_MANUAL, match_profiles
@@ -185,7 +186,7 @@ def schema_defaults(schema, dps_list=None, **defaults):
                 field.default = vol.default_factory(value)
                 continue
 
-        if field.schema in defaults:
+        if field.schema in defaults and not isinstance(defaults[field], dict):
             field.default = vol.default_factory(defaults[field])
     return copy
 
@@ -458,6 +459,7 @@ class LocalTuyaOptionsFlowHandler(config_entries.OptionsFlow):
         self.discovered_devices = {}
         self.entities = []
         self.matched_profiles = []
+        self.auto_entities = []
 
     async def async_step_init(self, user_input=None):
         """Manage basic options."""
@@ -615,6 +617,41 @@ class LocalTuyaOptionsFlowHandler(config_entries.OptionsFlow):
             _LOGGER.debug("No DP names from the cloud for %s: %r", dev_id, ex)
             return dps_strings
 
+    async def _async_auto_entities(self, dev_id, friendly_name):
+        """Return the entities the Tuya cloud's description of a device gives.
+
+        Empty without cloud credentials, for a category the tables do not know,
+        or when the cloud did not name the DPs (see _async_label_dps).
+        """
+        try:
+            cloud = self.hass.data[DOMAIN][DATA_CLOUD]
+            if not dev_id or not cloud.configured:
+                return []
+            category = (cloud.device_list.get(dev_id) or {}).get("category")
+            dps_data = cloud.dps_data.get(dev_id)
+            if not category or not dps_data:
+                return []
+            return await self.hass.async_add_executor_job(
+                generate_entities, friendly_name, self.dps_strings, category, dps_data
+            )
+        except Exception as ex:  # pylint: disable=broad-except
+            _LOGGER.debug("No auto-configuration for %s: %r", dev_id, ex)
+            return []
+
+    def _keep_unlisted(self, entity):
+        """Carry over what the entity form does not show.
+
+        Auto-configured entities have an icon and a category, and climates may
+        hold value maps where the form offers named sets. Editing the entity
+        must not lose them.
+        """
+        for key, value in self.current_entity.items():
+            if key in entity:
+                continue
+            if key in COMMON_KEYS or isinstance(value, dict):
+                entity[key] = value
+        return entity
+
     async def async_step_configure_device(self, user_input=None):
         """Handle input of basic info."""
         errors = {}
@@ -680,7 +717,10 @@ class LocalTuyaOptionsFlowHandler(config_entries.OptionsFlow):
                     except (ValueError, IndexError):
                         pass
                 self.matched_profiles = match_profiles(detected_ids)
-                if self.matched_profiles:
+                self.auto_entities = await self._async_auto_entities(
+                    user_input.get(CONF_DEVICE_ID), user_input.get(CONF_FRIENDLY_NAME)
+                )
+                if self.matched_profiles or self.auto_entities:
                     return await self.async_step_choose_profile()
                 return await self.async_step_pick_entity_type()
             except CannotConnect:
@@ -747,9 +787,12 @@ class LocalTuyaOptionsFlowHandler(config_entries.OptionsFlow):
             if selected == PROFILE_MANUAL:
                 return await self.async_step_pick_entity_type()
 
-            # Apply the selected profile
-            profile = DEVICE_PROFILES[selected]
-            self.entities = [entity.copy() for entity in profile["entities"]]
+            # Apply the selected profile, or what the Tuya cloud describes
+            if selected == PROFILE_AUTO:
+                self.entities = [entity.copy() for entity in self.auto_entities]
+            else:
+                profile = DEVICE_PROFILES[selected]
+                self.entities = [entity.copy() for entity in profile["entities"]]
 
             config = {
                 **self.device_data,
@@ -771,6 +814,10 @@ class LocalTuyaOptionsFlowHandler(config_entries.OptionsFlow):
 
         # Build selection options
         profile_options = {}
+        if self.auto_entities:
+            profile_options[PROFILE_AUTO] = (
+                f"Auto-configure from the Tuya cloud ({len(self.auto_entities)} entities)"
+            )
         for key, profile in self.matched_profiles:
             entity_count = len(profile["entities"])
             profile_options[key] = f"{profile['name']} ({entity_count} entities)"
@@ -838,7 +885,7 @@ class LocalTuyaOptionsFlowHandler(config_entries.OptionsFlow):
             entity = strip_dps_values(user_input, self.dps_strings)
             entity[CONF_ID] = self.current_entity[CONF_ID]
             entity[CONF_PLATFORM] = self.current_entity[CONF_PLATFORM]
-            self.device_data[CONF_ENTITIES].append(entity)
+            self.device_data[CONF_ENTITIES].append(self._keep_unlisted(entity))
 
             if len(self.entities) == len(self.device_data[CONF_ENTITIES]):
                 self.hass.config_entries.async_update_entry(
@@ -871,7 +918,7 @@ class LocalTuyaOptionsFlowHandler(config_entries.OptionsFlow):
                 entity = strip_dps_values(user_input, self.dps_strings)
                 entity[CONF_ID] = self.current_entity[CONF_ID]
                 entity[CONF_PLATFORM] = self.current_entity[CONF_PLATFORM]
-                self.device_data[CONF_ENTITIES].append(entity)
+                self.device_data[CONF_ENTITIES].append(self._keep_unlisted(entity))
 
                 if len(self.entities) == len(self.device_data[CONF_ENTITIES]):
                     # finished editing device. Let's store the new config entry....

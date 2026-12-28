@@ -3,7 +3,7 @@ import logging
 from functools import partial
 
 import voluptuous as vol
-from homeassistant.components.sensor import DEVICE_CLASSES, DOMAIN
+from homeassistant.components.sensor import DEVICE_CLASSES, DOMAIN, SensorStateClass
 from homeassistant.const import (
     CONF_DEVICE_CLASS,
     CONF_UNIT_OF_MEASUREMENT,
@@ -11,7 +11,7 @@ from homeassistant.const import (
 )
 
 from .common import LocalTuyaEntity, async_setup_entry
-from .const import CONF_SCALING
+from .const import CONF_SCALING, CONF_STATE_CLASS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -23,6 +23,7 @@ def flow_schema(dps):
     return {
         vol.Optional(CONF_UNIT_OF_MEASUREMENT): str,
         vol.Optional(CONF_DEVICE_CLASS): vol.In(DEVICE_CLASSES),
+        vol.Optional(CONF_STATE_CLASS): vol.In([sc.value for sc in SensorStateClass]),
         vol.Optional(CONF_SCALING): vol.All(
             vol.Coerce(float), vol.Range(min=-1000000.0, max=1000000.0)
         ),
@@ -52,6 +53,12 @@ class LocaltuyaSensor(LocalTuyaEntity):
     def device_class(self):
         """Return the class of this device."""
         return self._config.get(CONF_DEVICE_CLASS)
+
+    @property
+    def capability_attributes(self):
+        """Return the state class, which is what long-term statistics need."""
+        state_class = self._config.get(CONF_STATE_CLASS)
+        return {CONF_STATE_CLASS: state_class} if state_class else None
 
     @property
     def unit_of_measurement(self):

@@ -11,11 +11,14 @@ from homeassistant.const import (
     CONF_DEVICES,
     CONF_ENTITIES,
     CONF_FRIENDLY_NAME,
+    CONF_ENTITY_CATEGORY,
     CONF_HOST,
+    CONF_ICON,
     CONF_ID,
     CONF_PLATFORM,
     CONF_SCAN_INTERVAL,
     STATE_UNKNOWN,
+    EntityCategory,
 )
 from homeassistant.core import callback
 from homeassistant.helpers.dispatcher import (
@@ -595,6 +598,19 @@ class LocalTuyaEntity(RestoreEntity, pytuya.ContextualLogger):
     def name(self):
         """Get name of Tuya entity."""
         return self._config[CONF_FRIENDLY_NAME]
+
+    @property
+    def icon(self):
+        """Return the icon set by auto-configuration, if any."""
+        return self._config.get(CONF_ICON) or None
+
+    @property
+    def entity_category(self):
+        """Return the category set by auto-configuration, if any."""
+        category = self._config.get(CONF_ENTITY_CATEGORY)
+        if category in (EntityCategory.CONFIG.value, EntityCategory.DIAGNOSTIC.value):
+            return EntityCategory(category)
+        return None
 
     @property
     def should_poll(self):

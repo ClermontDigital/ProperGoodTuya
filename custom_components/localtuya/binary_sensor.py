@@ -22,7 +22,7 @@ def flow_schema(dps):
     """Return schema used in config flow."""
     return {
         vol.Required(CONF_STATE_ON, default="True"): str,
-        vol.Required(CONF_STATE_OFF, default="False"): str,
+        vol.Optional(CONF_STATE_OFF, default="False"): str,
         vol.Optional(CONF_DEVICE_CLASS): DEVICE_CLASSES_SCHEMA,
     }
 
@@ -56,9 +56,15 @@ class LocaltuyaBinarySensor(LocalTuyaEntity, BinarySensorEntity):
         super().status_updated()
 
         state = str(self.dps(self._dp_id)).lower()
-        if state == self._config[CONF_STATE_ON].lower():
+        # The on state may list several values ("true,1,pir"); one value works as
+        # it always did. A blank off state means "anything that is not on".
+        on_states = [
+            value.strip() for value in self._config[CONF_STATE_ON].lower().split(",")
+        ]
+        off_state = (self._config.get(CONF_STATE_OFF) or "").strip().lower()
+        if state in on_states:
             self._is_on = True
-        elif state == self._config[CONF_STATE_OFF].lower():
+        elif not off_state or state == off_state:
             self._is_on = False
         else:
             self.warning(

@@ -154,6 +154,29 @@ PRESET_SETS = {
     },
 }
 
+
+def value_set(named_sets, configured, key_type=None):
+    """Return the value map for a configured set.
+
+    The config flow stores the *name* of one of the predefined sets above.
+    Auto-configuration stores the map itself, as the Tuya cloud describes the
+    device, because it rarely equals a predefined one.
+    """
+    if isinstance(configured, dict):
+        if key_type is None:
+            return dict(configured)
+        typed = {}
+        for key, value in configured.items():
+            try:
+                typed[key_type(key)] = value
+            except ValueError:
+                typed[key] = value
+        return typed
+    if configured is None:
+        return {}
+    return named_sets.get(configured, {})
+
+
 TEMPERATURE_CELSIUS = "celsius"
 TEMPERATURE_FAHRENHEIT = "fahrenheit"
 DEFAULT_TEMPERATURE_UNIT = TEMPERATURE_CELSIUS
@@ -223,22 +246,24 @@ class LocaltuyaClimate(LocalTuyaEntity, ClimateEntity):
             CONF_TARGET_PRECISION, self._precision
         )
         self._conf_hvac_mode_dp = self._config.get(CONF_HVAC_MODE_DP)
-        self._conf_hvac_mode_set = HVAC_MODE_SETS.get(
-            self._config.get(CONF_HVAC_MODE_SET), {}
+        self._conf_hvac_mode_set = value_set(
+            HVAC_MODE_SETS, self._config.get(CONF_HVAC_MODE_SET), HVACMode
         )
         self._conf_hvac_fan_mode_dp = self._config.get(CONF_HVAC_FAN_MODE_DP)
-        self._conf_hvac_fan_mode_set = HVAC_FAN_MODE_SETS.get(
-            self._config.get(CONF_HVAC_FAN_MODE_SET), {}
+        self._conf_hvac_fan_mode_set = value_set(
+            HVAC_FAN_MODE_SETS, self._config.get(CONF_HVAC_FAN_MODE_SET)
         )
         self._conf_hvac_swing_mode_dp = self._config.get(CONF_HVAC_SWING_MODE_DP)
-        self._conf_hvac_swing_mode_set = HVAC_SWING_MODE_SETS.get(
-            self._config.get(CONF_HVAC_SWING_MODE_SET), {}
+        self._conf_hvac_swing_mode_set = value_set(
+            HVAC_SWING_MODE_SETS, self._config.get(CONF_HVAC_SWING_MODE_SET)
         )
         self._conf_preset_dp = self._config.get(CONF_PRESET_DP)
-        self._conf_preset_set = PRESET_SETS.get(self._config.get(CONF_PRESET_SET), {})
+        self._conf_preset_set = value_set(
+            PRESET_SETS, self._config.get(CONF_PRESET_SET)
+        )
         self._conf_hvac_action_dp = self._config.get(CONF_HVAC_ACTION_DP)
-        self._conf_hvac_action_set = HVAC_ACTION_SETS.get(
-            self._config.get(CONF_HVAC_ACTION_SET), {}
+        self._conf_hvac_action_set = value_set(
+            HVAC_ACTION_SETS, self._config.get(CONF_HVAC_ACTION_SET), HVACAction
         )
         self._conf_eco_dp = self._config.get(CONF_ECO_DP)
         self._conf_eco_value = self._config.get(CONF_ECO_VALUE, "ECO")

@@ -3,8 +3,12 @@ import logging
 from functools import partial
 
 import voluptuous as vol
-from homeassistant.components.number import DOMAIN, NumberEntity
-from homeassistant.const import CONF_DEVICE_CLASS, STATE_UNKNOWN
+from homeassistant.components.number import DOMAIN, NumberDeviceClass, NumberEntity
+from homeassistant.const import (
+    CONF_DEVICE_CLASS,
+    CONF_UNIT_OF_MEASUREMENT,
+    STATE_UNKNOWN,
+)
 
 from .common import LocalTuyaEntity, async_setup_entry
 from .const import (
@@ -13,6 +17,7 @@ from .const import (
     CONF_MIN_VALUE,
     CONF_PASSIVE_ENTITY,
     CONF_RESTORE_ON_RECONNECT,
+    CONF_SCALING,
     CONF_STEPSIZE_VALUE,
 )
 
@@ -41,6 +46,11 @@ def flow_schema(dps):
         vol.Required(CONF_RESTORE_ON_RECONNECT): bool,
         vol.Required(CONF_PASSIVE_ENTITY): bool,
         vol.Optional(CONF_DEFAULT_VALUE): str,
+        vol.Optional(CONF_DEVICE_CLASS): vol.In([dc.value for dc in NumberDeviceClass]),
+        vol.Optional(CONF_UNIT_OF_MEASUREMENT): str,
+        vol.Optional(CONF_SCALING): vol.All(
+            vol.Coerce(float), vol.Range(min=-1000000.0, max=1000000.0)
+        ),
     }
 
 
@@ -70,30 +80,49 @@ class LocaltuyaNumber(LocalTuyaEntity, NumberEntity):
         if CONF_STEPSIZE_VALUE in self._config:
             self._step_size = self._config.get(CONF_STEPSIZE_VALUE)
 
+        # With a scaling factor the device's raw value, and the minimum, maximum
+        # and step above (which are in raw units), are multiplied by it for
+        # display: a raw 215 with scaling 0.1 shows as 21.5.
+        scaling = self._config.get(CONF_SCALING)
+        self._scaling = float(scaling) if scaling not in (None, 0, 1) else None
+
         # Override standard default value handling to cast to a float
         default_value = self._config.get(CONF_DEFAULT_VALUE)
         if default_value is not None:
             self._default_value = float(default_value)
 
+    def _scaled(self, value):
+        """Return a raw value as it is shown."""
+        if self._scaling is None or isinstance(value, bool):
+            return value
+        if not isinstance(value, (int, float)):
+            return value
+        return round(value * self._scaling, 6)
+
     @property
     def native_value(self) -> float:
         """Return sensor state."""
-        return self._state
+        return self._scaled(self._state)
 
     @property
     def native_min_value(self) -> float:
         """Return the minimum value."""
-        return self._min_value
+        return self._scaled(self._min_value)
 
     @property
     def native_max_value(self) -> float:
         """Return the maximum value."""
-        return self._max_value
+        return self._scaled(self._max_value)
 
     @property
     def native_step(self) -> float:
         """Return the maximum value."""
-        return self._step_size
+        return self._scaled(self._step_size)
+
+    @property
+    def native_unit_of_measurement(self):
+        """Return the unit, if one is set."""
+        return self._config.get(CONF_UNIT_OF_MEASUREMENT) or None
 
     @property
     def device_class(self):
@@ -102,6 +131,8 @@ class LocaltuyaNumber(LocalTuyaEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         """Update the current value."""
+        if self._scaling is not None:
+            value = round(value / self._scaling)
         await self._device.set_dp(value, self._dp_id)
 
     # Default value is the minimum value

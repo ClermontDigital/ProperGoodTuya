@@ -134,8 +134,8 @@
                 "description": "Options cannot be edited when configured via YAML."
             },
             "choose_profile": {
-                "title": "Device Profile Detected",
-                "description": "A known device profile matches this device's datapoints. You can apply a pre-configured profile to automatically set up all entities, or configure them manually.",
+                "title": "Set Up Entities Automatically",
+                "description": "The entities for this device can be created for you: from what the Tuya cloud says about the device (its category and the name of each datapoint), or from a built-in profile that matches its datapoints. You can also configure them manually. Whatever is created can be edited afterwards.",
                 "data": {
                     "selected_profile": "Device Profile"
                 }

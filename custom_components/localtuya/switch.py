@@ -3,7 +3,8 @@ import logging
 from functools import partial
 
 import voluptuous as vol
-from homeassistant.components.switch import DOMAIN, SwitchEntity
+from homeassistant.components.switch import DOMAIN, SwitchDeviceClass, SwitchEntity
+from homeassistant.const import CONF_DEVICE_CLASS
 
 from .common import LocalTuyaEntity, async_setup_entry
 from .const import (
@@ -31,6 +32,7 @@ def flow_schema(dps):
         vol.Required(CONF_RESTORE_ON_RECONNECT): bool,
         vol.Required(CONF_PASSIVE_ENTITY): bool,
         vol.Optional(CONF_DEFAULT_VALUE): str,
+        vol.Optional(CONF_DEVICE_CLASS): vol.In([dc.value for dc in SwitchDeviceClass]),
     }
 
 
@@ -53,6 +55,11 @@ class LocaltuyaSwitch(LocalTuyaEntity, SwitchEntity):
     def is_on(self):
         """Check if Tuya switch is on."""
         return self._state
+
+    @property
+    def device_class(self):
+        """Return the class of this device (outlet or switch), if set."""
+        return self._config.get(CONF_DEVICE_CLASS) or None
 
     @property
     def extra_state_attributes(self):

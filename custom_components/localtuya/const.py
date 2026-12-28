@@ -141,3 +141,25 @@ CONF_OPTIONS_FRIENDLY = "select_options_friendly"
 # States
 ATTR_STATE = "raw_state"
 CONF_RESTORE_ON_RECONNECT = "restore_on_reconnect"
+
+# Keys used by the auto-configuration data in core/ha_entities and by the
+# platforms ported from xZetsubou/hass-localtuya. The values match theirs.
+CONF_STATE_CLASS = "state_class"
+CONF_OFFSET = "offset"
+CONF_STATE_ON = "state_on"
+CONF_STATE_OFF = "state_off"
+CONF_STEPSIZE = CONF_STEPSIZE_VALUE
+CONF_MIN_TEMP = "min_temperature"
+CONF_MAX_TEMP = "max_temperature"
+CONF_FAN_SPEED_LIST = "fan_speed_list"
+CONF_SWING_MODES = "swing_modes"
+CONF_TARGET_TEMPERATURE_LOW_DP = "target_temperature_low_dp"
+CONF_TARGET_TEMPERATURE_HIGH_DP = "target_temperature_high_dp"
+CONF_RECEIVE_DP = "receive_dp"
+CONF_ALARM_SUPPORTED_STATES = "alarm_supported_states"
+CONF_JAMMED_DP = "jammed_dp"
+CONF_LOCK_STATE_DP = "lock_state_dp"
+CONF_HUMIDIFIER_SET_HUMIDITY_DP = "humidifier_set_humidity_dp"
+CONF_HUMIDIFIER_CURRENT_HUMIDITY_DP = "humidifier_current_humidity_dp"
+CONF_HUMIDIFIER_MODE_DP = "humidifier_mode_dp"
+CONF_HUMIDIFIER_AVAILABLE_MODES = "humidifier_available_modes"

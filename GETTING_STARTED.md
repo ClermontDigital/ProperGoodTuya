@@ -110,9 +110,17 @@ From here you can:
 
 ![device](img/2-device.png)
 
-### Device Profiles (Auto-Configuration)
+### Auto-Configuration
 
-If the detected DPs match a known device profile (e.g. smart kettle, ceiling fan + light, roller blind motor), you will be offered a **one-click auto-configuration** option. Select the matching profile to automatically create all entities, or choose "Configure manually" to set them up individually.
+After the connection test you may be offered ways to create all the entities in one go:
+
+- **Auto-configure from the Tuya cloud** -- offered when the Cloud API is set up and the device is in your Tuya account. The cloud says what kind of device it is (its category) and what each DP is called (`switch_1`, `temp_set`, `cur_power` and so on). Those are looked up in a table covering about 90 device categories, and each DP the table knows becomes the right kind of entity with its name, unit, device class, range and icon already filled in. The range of a number and the options of a select are taken from the cloud where it gives them. DPs the table does not know are left for you to add by hand.
+- **A built-in device profile** -- offered when the detected DPs match a known device (e.g. smart kettle, ceiling fan + light, roller blind motor). This needs no cloud.
+- **Configure manually** -- set the entities up one at a time, as below.
+
+Only the look-up uses the cloud, once, while you add the device. The entities it creates are ordinary local entities: they are stored the same way as ones you make by hand, can be edited or removed afterwards from **Edit a device**, and never talk to the cloud.
+
+The category tables come from [xZetsubou/hass-localtuya](https://github.com/xZetsubou/hass-localtuya).
 
 ### Adding Entities Manually
 
