@@ -63,7 +63,8 @@ Tuya WiFi smart kettles with temperature control and keep-warm functionality.
 |----|----------------|-------------|-------------|
 | 1 | `False` | Power on/off | Switch |
 | 2 | `36` | Current temperature (°C) | Sensor |
-| 3 | `97` | Target temperature (°C) | Number |
+| 3 | `97` | Current temperature (°F) | Sensor |
+| 4 | `90` | Target temperature (°C), Tuya code `temp_set` | Number |
 | 8 | `100` | Target temperature (°F scale) | Number |
 | 9 | `212` | Current temperature (°F scale) | Sensor |
 | 12 | `c` | Temperature unit (`c` / `f`) | Select |
@@ -77,7 +78,8 @@ Tuya WiFi smart kettles with temperature control and keep-warm functionality.
 **Recommended entity setup:**
 - **Switch** on DP 1 for power control
 - **Sensor** on DP 2 for current temperature (unit: °C, scaling if needed)
-- **Number** on DP 3 for target temperature
+- **Sensor** on DP 3 for current temperature in °F (in the table above, 36 °C on DP 2 is the 97 on DP 3)
+- **Number** on DP 4 for target temperature (°C)
 - **Select** on DP 12 for temperature unit with options `c;f`
 - **Switch** on DP 13 for keep warm
 - **Number** on DP 14 for keep warm duration (minutes)
