@@ -831,7 +831,9 @@ class TuyaProtocol(asyncio.Protocol, ContextualLogger):
 
             transport = self.transport
             self.transport = None
-            transport.close()
+            # close() may already have taken the transport
+            if transport is not None:
+                transport.close()
 
         self.heartbeater = self.loop.create_task(heartbeat_loop())
 
@@ -861,6 +863,10 @@ class TuyaProtocol(asyncio.Protocol, ContextualLogger):
                 await self.heartbeater
             except asyncio.CancelledError:
                 pass
+            except Exception as ex:  # pylint: disable=broad-except
+                # A heartbeat task that already died must not stop the close:
+                # raised from here it failed the config entry unload.
+                self.debug("Heartbeat task had failed: %r", ex)
             self.heartbeater = None
         if self.dispatcher is not None:
             self.dispatcher.abort()
@@ -1374,18 +1380,28 @@ async def connect(
     """Connect to a device."""
     loop = asyncio.get_running_loop()
     on_connected = loop.create_future()
-    _, protocol = await loop.create_connection(
-        lambda: TuyaProtocol(
-            device_id,
-            local_key,
-            protocol_version,
-            enable_debug,
-            on_connected,
-            listener or EmptyListener(),
+    # Without a timeout an address that does not answer (device unplugged) holds
+    # the attempt until the operating system gives up, which can be minutes.
+    transport, protocol = await asyncio.wait_for(
+        loop.create_connection(
+            lambda: TuyaProtocol(
+                device_id,
+                local_key,
+                protocol_version,
+                enable_debug,
+                on_connected,
+                listener or EmptyListener(),
+            ),
+            address,
+            port,
         ),
-        address,
-        port,
+        timeout=timeout,
     )
 
-    await asyncio.wait_for(on_connected, timeout=timeout)
+    try:
+        await asyncio.wait_for(on_connected, timeout=timeout)
+    except BaseException:
+        # do not leave the socket open when the wait fails or is cancelled
+        transport.close()
+        raise
     return protocol

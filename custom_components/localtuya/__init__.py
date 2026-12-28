@@ -29,7 +29,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.service import async_register_admin_service
 
 from .cloud_api import TuyaCloudApi
-from .common import TuyaDevice, async_config_entry_by_device_id
+from .common import RECONNECT_BASE, TuyaDevice, async_config_entry_by_device_id
 from .config_flow import ENTRIES_VERSION, config_schema
 from .const import (
     ATTR_UPDATED_AT,
@@ -47,7 +47,9 @@ _LOGGER = logging.getLogger(__name__)
 
 UNSUB_LISTENER = "unsub_listener"
 
-RECONNECT_INTERVAL = timedelta(seconds=60)
+RECONNECT_INTERVAL = timedelta(seconds=RECONNECT_BASE)
+# Upper bound on closing all device connections when the entry unloads.
+CLOSE_TIMEOUT = 10
 
 CONFIG_SCHEMA = config_schema()
 
@@ -148,7 +150,7 @@ async def async_setup(hass: HomeAssistant, config: dict):
         if not device:
             _LOGGER.warning(f"Could not find device for device_id {device_id}")
         elif not device.connected:
-            device.async_connect()
+            device.async_connect(discovered=True)
 
 
     def _shutdown(event):
@@ -308,10 +310,27 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
         )
     )
 
-    hass.data[DOMAIN][entry.entry_id][UNSUB_LISTENER]()
-    for dev_id, device in hass.data[DOMAIN][TUYA_DEVICES].items():
-        if device.connected:
-            await device.close()
+    entry_data = hass.data[DOMAIN].pop(entry.entry_id, None)
+    if entry_data is not None:
+        entry_data[UNSUB_LISTENER]()
+
+    # Close every device, not only the connected ones: one that is in the middle
+    # of connecting would otherwise finish after the unload and keep a socket to
+    # the device open that the reloaded entry then competes with.
+    devices = list(hass.data[DOMAIN][TUYA_DEVICES].values())
+    if devices:
+        closing = asyncio.gather(
+            *(device.close() for device in devices), return_exceptions=True
+        )
+        try:
+            await asyncio.wait_for(closing, timeout=CLOSE_TIMEOUT)
+        except asyncio.TimeoutError:
+            # Never let a device that will not close hold the unload: a hung
+            # unload leaves the entry stuck until Home Assistant restarts.
+            _LOGGER.warning(
+                "Closing the device connections took over %d s; unloading anyway",
+                CLOSE_TIMEOUT,
+            )
 
     if unload_ok:
         hass.data[DOMAIN][TUYA_DEVICES] = {}

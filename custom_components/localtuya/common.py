@@ -44,6 +44,21 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# Seconds between connection attempts to a device that keeps failing: the base
+# interval, doubled after each failure up to the cap. A success resets it.
+RECONNECT_BASE = 60
+RECONNECT_MAX = 900
+# The retry timer ticks every RECONNECT_BASE seconds; the slack keeps an attempt
+# that is due "now" from slipping a whole tick.
+RECONNECT_SLACK = 5
+
+
+def backoff_delay(failures):
+    """Return the wait in seconds after the given number of failures in a row."""
+    if failures <= 0:
+        return 0
+    return min(RECONNECT_BASE * 2 ** (failures - 1), RECONNECT_MAX)
+
 
 def prepare_setup_entities(hass, config_entry, platform):
     """Prepare ro setup entities for a platform."""
@@ -146,6 +161,9 @@ class TuyaDevice(pytuya.TuyaListener, pytuya.ContextualLogger):
         self.dps_to_request = {}
         self._is_closing = False
         self._connect_task = None
+        self._connect_failures = 0
+        self._last_attempt = None
+        self._next_attempt = 0.0
         self._disconnect_task = None
         self._unsub_interval = None
         self._entities = []
@@ -178,19 +196,105 @@ class TuyaDevice(pytuya.TuyaListener, pytuya.ContextualLogger):
         """Return if connected to device."""
         return self._interface is not None
 
-    def async_connect(self):
-        """Connect to device if not already connected."""
-        # self.info("async_connect: %d %r %r", self._is_closing, self._connect_task, self._interface)
-        if not self._is_closing and self._connect_task is None and not self._interface:
-            self._connect_task = asyncio.create_task(self._make_connection())
+    def async_connect(self, discovered=False):
+        """Connect to device if not already connected.
+
+        After a failed attempt the next one waits (see backoff_delay). A
+        discovery broadcast means the device is on the network, so that wait is
+        cut to the base interval.
+        """
+        if self._is_closing or self._connect_task is not None or self._interface:
+            return
+        now = time.monotonic()
+        if discovered and self._last_attempt is not None:
+            self._next_attempt = min(
+                self._next_attempt,
+                self._last_attempt + RECONNECT_BASE - RECONNECT_SLACK,
+            )
+        if now < self._next_attempt:
+            return
+        self._last_attempt = now
+        self._connect_task = asyncio.create_task(self._make_connection())
 
     async def _make_connection(self):
-        """Subscribe localtuya entity events."""
-        self.info("Trying to connect to %s...", self._dev_config_entry[CONF_HOST])
+        """Connect, read the first state and note how it went."""
+        task = asyncio.current_task()
+        failure = None
+        try:
+            failure = await self._connect_and_subscribe()
+        except asyncio.CancelledError:
+            raise
+        except Exception as ex:  # pylint: disable=broad-except
+            # Anything unexpected used to end the task with _connect_task still
+            # set, and the device was then never tried again until a reload.
+            failure = f"{type(ex).__name__}: {ex}"
+            await self._drop_interface()
+        finally:
+            if self._connect_task is task:
+                self._connect_task = None
+
+        if self._interface is None:
+            self._connection_failed(failure or "no connection")
+        elif self._is_closing:
+            await self._drop_interface()
+        else:
+            self._connection_succeeded()
+
+    async def _drop_interface(self):
+        """Close and forget the interface, whatever state it is in."""
+        interface, self._interface = self._interface, None
+        if interface is not None:
+            try:
+                await interface.close()
+            except Exception as ex:  # pylint: disable=broad-except
+                self.debug("Closing the connection failed: %r", ex)
+
+    def _connection_failed(self, reason):
+        """Schedule the next attempt and log: once loudly, then quietly."""
+        self._connect_failures += 1
+        delay = backoff_delay(self._connect_failures)
+        self._next_attempt = time.monotonic() + delay - RECONNECT_SLACK
+        host = self._dev_config_entry[CONF_HOST]
+        if self._connect_failures == 1:
+            self.warning(
+                "Failed to connect to %s: %s. Retrying in the background; "
+                "further failures are logged at debug level until it is back",
+                host,
+                reason,
+            )
+        else:
+            self._logger.debug(
+                "Still failing to connect to %s (attempt %d, next in %d s): %s",
+                host,
+                self._connect_failures,
+                delay,
+                reason,
+            )
+
+    def _connection_succeeded(self):
+        """Reset the backoff and say so if the device had been failing."""
+        host = self._dev_config_entry[CONF_HOST]
+        if self._connect_failures:
+            self.info(
+                "Connected to %s again after %d failed attempts",
+                host,
+                self._connect_failures,
+            )
+        else:
+            self.info("Successfully connected to %s", host)
+        self._connect_failures = 0
+        self._next_attempt = 0.0
+
+    async def _connect_and_subscribe(self):
+        """Connect and subscribe entity events. Return why it failed, or None."""
+        failure = None
+        host = self._dev_config_entry[CONF_HOST]
+        if self._connect_failures == 0:
+            self.info("Trying to connect to %s...", host)
 
         try:
             self._interface = await pytuya.connect(
-                self._dev_config_entry[CONF_HOST],
+                host,
                 self._dev_config_entry[CONF_DEVICE_ID],
                 self._local_key,
                 float(self._dev_config_entry[CONF_PROTOCOL_VERSION]),
@@ -199,12 +303,8 @@ class TuyaDevice(pytuya.TuyaListener, pytuya.ContextualLogger):
             )
             self._interface.add_dps_to_request(self.dps_to_request)
         except Exception as ex:  # pylint: disable=broad-except
-            self.warning(
-                f"Failed to connect to {self._dev_config_entry[CONF_HOST]}: %s", ex
-            )
-            if self._interface is not None:
-                await self._interface.close()
-                self._interface = None
+            failure = f"{type(ex).__name__}: {ex}" if str(ex) else type(ex).__name__
+            await self._drop_interface()
 
         if self._interface is not None:
             try:
@@ -236,18 +336,16 @@ class TuyaDevice(pytuya.TuyaListener, pytuya.ContextualLogger):
                         self._interface.start_heartbeat()
                         self.status_updated(status)
                     else:
-                        self.error("Initial state update failed, giving up: %r", ex)
-                        if self._interface is not None:
-                            await self._interface.close()
-                            self._interface = None
+                        failure = f"initial state update failed: {ex!r}"
+                        await self._drop_interface()
 
             except (UnicodeDecodeError, json.decoder.JSONDecodeError) as ex:
                 self.warning("Initial state update failed (%s), trying key update", ex)
-                await self.update_local_key()
-
-                if self._interface is not None:
-                    await self._interface.close()
-                    self._interface = None
+                failure = f"initial state could not be decoded: {ex}"
+                try:
+                    await self.update_local_key()
+                finally:
+                    await self._drop_interface()
 
         if self._interface is not None:
             # Attempt to restore status for all entities that need to first set
@@ -265,6 +363,8 @@ class TuyaDevice(pytuya.TuyaListener, pytuya.ContextualLogger):
                 self._dispatch_status()
 
             signal = f"localtuya_entity_{self._dev_config_entry[CONF_DEVICE_ID]}"
+            if self._disconnect_task is not None:
+                self._disconnect_task()
             self._disconnect_task = async_dispatcher_connect(
                 self._hass, signal, _new_entity_handler
             )
@@ -279,9 +379,7 @@ class TuyaDevice(pytuya.TuyaListener, pytuya.ContextualLogger):
                     timedelta(seconds=int(self._dev_config_entry[CONF_SCAN_INTERVAL])),
                 )
 
-            self.info(f"Successfully connected to {self._dev_config_entry[CONF_HOST]}")
-
-        self._connect_task = None
+        return failure
 
     async def update_local_key(self):
         """Retrieve updated local_key from Cloud API and update the config_entry."""
@@ -304,21 +402,29 @@ class TuyaDevice(pytuya.TuyaListener, pytuya.ContextualLogger):
             await self._interface.update_dps()
 
     async def close(self):
-        """Close connection and stop re-connect loop."""
+        """Close connection and stop re-connect loop.
+
+        Safe to call in any state: connected, in the middle of connecting, or
+        never connected. It never raises.
+        """
         self._is_closing = True
-        if self._connect_task is not None:
-            self._connect_task.cancel()
+        task, self._connect_task = self._connect_task, None
+        if task is not None:
+            task.cancel()
             # Awaiting a task we just cancelled re-raises CancelledError, a
             # BaseException. HA's ConfigEntry.async_unload only catches Exception, so it
             # escapes and the entry is left in UNLOAD_IN_PROGRESS, whose state is not
             # recoverable - every later unload/reload is then refused for the life of
             # the process. That is the "only an HA restart clears it" reload wedge.
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._connect_task
-        if self._interface is not None:
-            await self._interface.close()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task
+        await self._drop_interface()
+        if self._unsub_interval is not None:
+            self._unsub_interval()
+            self._unsub_interval = None
         if self._disconnect_task is not None:
             self._disconnect_task()
+            self._disconnect_task = None
         self.info(
             "Closed connection with device %s.",
             self._dev_config_entry[CONF_FRIENDLY_NAME],
@@ -366,13 +472,20 @@ class TuyaDevice(pytuya.TuyaListener, pytuya.ContextualLogger):
         """Device disconnected."""
         # Perform connection cleanup immediately so that reconnection
         # logic sees the device as disconnected right away.
+        was_connected = self._interface is not None
         self._interface = None
 
-        if self._connect_task is not None:
-            self._connect_task.cancel()
-            self._connect_task = None
-
-        self.warning("Disconnected - waiting for discovery broadcast")
+        task, self._connect_task = self._connect_task, None
+        if task is not None:
+            # Dropped while still setting up (a wrong local key does this). The
+            # cancelled task cannot report it, so count the failure here.
+            task.cancel()
+            self._connection_failed("connection closed by the device during set-up")
+        elif was_connected:
+            self.warning("Disconnected - waiting for discovery broadcast")
+        else:
+            # The echo of a close we made ourselves: nothing left to do.
+            return
 
         # Schedule HA event-loop operations thread-safely so that
         # async_dispatcher_send is always called from the event loop thread.

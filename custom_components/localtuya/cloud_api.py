@@ -112,29 +112,32 @@ class TuyaCloudApi:
         """Obtain a valid access token."""
         try:
             resp = await self.async_make_request("GET", "/v1.0/token?grant_type=1")
-        except requests.exceptions.ConnectionError:
-            return "Request failed, status ConnectionError"
+            if not resp.ok:
+                return "Request failed, status " + str(resp.status_code)
+            r_json = resp.json()
+        except (requests.exceptions.RequestException, ValueError) as ex:
+            # Timeouts are not ConnectionErrors; left uncaught they failed the
+            # whole config entry set-up or killed a device's connect task.
+            return "Request failed, status " + type(ex).__name__
 
-        if not resp.ok:
-            return "Request failed, status " + str(resp.status_code)
-
-        r_json = resp.json()
         if not r_json["success"]:
             return f"Error {r_json['code']}: {r_json['msg']}"
 
-        self._access_token = resp.json()["result"]["access_token"]
+        self._access_token = r_json["result"]["access_token"]
         return "ok"
 
     async def async_get_devices_list(self):
         """Obtain the list of devices associated to a user."""
-        resp = await self.async_make_request(
-            "GET", url=f"/v1.0/users/{self._user_id}/devices"
-        )
+        try:
+            resp = await self.async_make_request(
+                "GET", url=f"/v1.0/users/{self._user_id}/devices"
+            )
+            if not resp.ok:
+                return "Request failed, status " + str(resp.status_code)
+            r_json = resp.json()
+        except (requests.exceptions.RequestException, ValueError) as ex:
+            return "Request failed, status " + type(ex).__name__
 
-        if not resp.ok:
-            return "Request failed, status " + str(resp.status_code)
-
-        r_json = resp.json()
         if not r_json["success"]:
             # _LOGGER.debug(
             #     "Request failed, reply is %s",
