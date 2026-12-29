@@ -281,7 +281,7 @@ async def test_flow_offers_auto_configuration_and_stores_its_entities(hass):
     )
     entry.add_to_hass(hass)
     devices = [{"id": "kettle0123456789abcdef", "name": "Kettle", "category": "bh", "local_key": "k"}]
-    detected = {"1": False, "2": 36, "3": 97, "4": 90, "12": "c", "13": False, "14": 60, "15": "standby", "16": "boil"}
+    detected = {"1": False, "2": 36, "3": 97, "4": 90, "8": 100, "12": "c", "13": False, "14": 60, "15": "standby", "16": "boil"}
     with patch(GET, cloud({"/v1.0/users/user/devices": devices})), patch(
         CONNECT, side_effect=lambda *a, **k: make_interface()
     ):
@@ -313,7 +313,7 @@ async def test_flow_without_cloud_offers_what_it_did_before(hass):
         domain=DOMAIN, version=2, title=DOMAIN, data=entry_data({}), unique_id="user"
     )
     entry.add_to_hass(hass)
-    detected = {"1": False, "2": 36, "3": 97, "4": 90, "12": "c", "13": False, "14": 60, "15": "standby", "16": "boil"}
+    detected = {"1": False, "2": 36, "3": 97, "4": 90, "8": 100, "12": "c", "13": False, "14": 60, "15": "standby", "16": "boil"}
     with patch(GET, side_effect=AssertionError("must not be called")), patch(
         CONNECT, side_effect=lambda *a, **k: make_interface()
     ):

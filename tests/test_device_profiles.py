@@ -33,26 +33,26 @@ def test_every_profile_is_well_formed():
             assert entity[CONF_PLATFORM] in PLATFORMS, key
 
 
-def test_kettle_profile_has_the_target_on_dp_4_and_readings_on_2_and_3():
+def test_kettle_profile_has_the_target_on_dp_8_and_readings_on_2_and_3():
     profile = DEVICE_PROFILES["smart_kettle"]
     by_dp = {entity[CONF_ID]: entity for entity in profile["entities"]}
 
     assert by_dp[2][CONF_PLATFORM] == "sensor" and by_dp[2]["unit_of_measurement"] == "°C"
     assert by_dp[3][CONF_PLATFORM] == "sensor" and by_dp[3]["unit_of_measurement"] == "°F"
-    assert by_dp[4][CONF_PLATFORM] == "number"
-    assert by_dp[4]["friendly_name"] == "Target Temperature"
-    assert (by_dp[4]["min_value"], by_dp[4]["max_value"]) == (40.0, 100.0)
+    assert by_dp[8][CONF_PLATFORM] == "number"
+    assert by_dp[8]["friendly_name"] == "Target Temperature"
+    assert (by_dp[8]["min_value"], by_dp[8]["max_value"]) == (40.0, 100.0)
     # the rest of the profile is as it was
-    assert sorted(by_dp) == [1, 2, 3, 4, 12, 13, 14, 15, 16]
+    assert sorted(by_dp) == [1, 2, 3, 8, 12, 13, 14, 15, 16]
     assert by_dp[1][CONF_PLATFORM] == "switch" and by_dp[13][CONF_PLATFORM] == "switch"
     assert by_dp[12][CONF_PLATFORM] == "select" and by_dp[16][CONF_PLATFORM] == "select"
     assert by_dp[14][CONF_PLATFORM] == "number" and by_dp[15][CONF_PLATFORM] == "sensor"
 
 
-def test_kettle_profile_needs_dp_4():
+def test_kettle_profile_needs_dp_8():
     dps = {1, 2, 3, 12, 13, 14, 15, 16}
     assert "smart_kettle" not in [key for key, _ in match_profiles(dps)]
-    assert "smart_kettle" in [key for key, _ in match_profiles(dps | {4})]
+    assert "smart_kettle" in [key for key, _ in match_profiles(dps | {8})]
 
 
 async def test_an_entry_set_up_from_the_old_kettle_profile_still_loads(hass):

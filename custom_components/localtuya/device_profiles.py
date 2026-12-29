@@ -39,9 +39,11 @@ PROFILE_MANUAL = "_manual_"
 DEVICE_PROFILES = {
     "smart_kettle": {
         "name": "Smart Kettle (WiFi Temperature Control)",
-        # DP 2 / 3 are the current temperature in C / F and DP 4 is the target
-        # (Tuya code temp_set). Up to 5.7.0 this profile had DP 3 as the target.
-        "match_dps": {1, 2, 3, 4, 12, 13, 14, 15, 16},
+        # DP 2 / 3 are the current temperature in C / F and DP 8 is the target
+        # (Tuya code temp_set, as the Tuya cloud names it on a real kettle; DP 9
+        # is the same in F). Up to 5.7.0 this profile had DP 3 as the target, and
+        # 5.8.0 / 6.0.0 had DP 4, which this kettle does not have.
+        "match_dps": {1, 2, 3, 8, 12, 13, 14, 15, 16},
         "entities": [
             {
                 CONF_ID: 1,
@@ -63,13 +65,13 @@ DEVICE_PROFILES = {
                 CONF_UNIT_OF_MEASUREMENT: "\u00b0F",
             },
             {
-                CONF_ID: 4,
+                CONF_ID: 8,
                 CONF_PLATFORM: "number",
                 CONF_FRIENDLY_NAME: "Target Temperature",
                 CONF_MIN_VALUE: 40.0,
                 CONF_MAX_VALUE: 100.0,
                 CONF_STEPSIZE_VALUE: 1.0,
-                CONF_RESTORE_ON_RECONNECT: True,
+                CONF_RESTORE_ON_RECONNECT: False,
                 CONF_PASSIVE_ENTITY: False,
             },
             {
